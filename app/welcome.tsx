@@ -1,7 +1,6 @@
-import { Car } from "lucide-react-native";
 import { router } from "expo-router";
 import React from "react";
-import { View } from "react-native";
+import { Image, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button, Text } from "../src/components";
 import { useTheme } from "../src/theme";
@@ -21,18 +20,10 @@ export default function WelcomeScreen() {
           gap: theme.spacing.lg,
         }}
       >
-        <View
-          style={{
-            width: 88,
-            height: 88,
-            borderRadius: theme.radii.lg,
-            backgroundColor: theme.colors.primaryTint,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Car color={theme.colors.primary} size={44} />
-        </View>
+        <Image
+          source={require("../assets/icon.png")}
+          style={{ width: 88, height: 88, borderRadius: theme.radii.lg }}
+        />
         <Text variant="title" style={{ textAlign: "center" }}>
           Keep every car on track
         </Text>
