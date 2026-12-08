@@ -1,4 +1,4 @@
-name: Build Play Store AAB
+name: AAB smoke test (throwaway key)
 
 # Builds the Android App Bundle that gets uploaded to Google Play, signed
 # with the private upload key from the repo's Actions secrets (never commit
@@ -6,7 +6,8 @@ name: Build Play Store AAB
 # new Play upload. versionCode is this workflow's run number, so every run
 # produces a higher one, which Play requires.
 on:
-  workflow_dispatch: {}
+  push:
+    branches: [ci/aab-smoke]
 
 jobs:
   build:
@@ -25,12 +26,16 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Make a throwaway key
+        run: |
+          keytool -genkeypair -storetype PKCS12 -keystore "$RUNNER_TEMP/t.keystore" -alias carkeep-upload -storepass testpass123 -keypass testpass123 -dname "CN=CarKeep, O=CarKeep, C=PK" -validity 1 -keyalg RSA -keysize 2048
+          echo "KB64=$(base64 -w0 "$RUNNER_TEMP/t.keystore")" >> "$GITHUB_ENV"
       - name: Check the upload key secrets are set
         env:
-          KEYSTORE_BASE64: ${{ secrets.CARKEEP_UPLOAD_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.CARKEEP_UPLOAD_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.CARKEEP_UPLOAD_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.CARKEEP_UPLOAD_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ env.KB64 }}
+          STORE_PASSWORD: testpass123
+          KEY_ALIAS: carkeep-upload
+          KEY_PASSWORD: testpass123
         run: |
           missing=0
           for name in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
@@ -46,22 +51,22 @@ jobs:
 
       - name: Restore the upload keystore
         env:
-          KEYSTORE_BASE64: ${{ secrets.CARKEEP_UPLOAD_KEYSTORE_BASE64 }}
+          KEYSTORE_BASE64: ${{ env.KB64 }}
         run: echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.keystore"
 
       - name: Build signed release AAB
         working-directory: android
         env:
           CARKEEP_UPLOAD_STORE_FILE: ${{ runner.temp }}/upload.keystore
-          CARKEEP_UPLOAD_STORE_PASSWORD: ${{ secrets.CARKEEP_UPLOAD_STORE_PASSWORD }}
-          CARKEEP_UPLOAD_KEY_ALIAS: ${{ secrets.CARKEEP_UPLOAD_KEY_ALIAS }}
-          CARKEEP_UPLOAD_KEY_PASSWORD: ${{ secrets.CARKEEP_UPLOAD_KEY_PASSWORD }}
+          CARKEEP_UPLOAD_STORE_PASSWORD: testpass123
+          CARKEEP_UPLOAD_KEY_ALIAS: carkeep-upload
+          CARKEEP_UPLOAD_KEY_PASSWORD: testpass123
           CARKEEP_VERSION_CODE: ${{ github.run_number }}
         run: ./gradlew bundleRelease --no-daemon
 
       - name: Check the bundle is signed with the upload key
         env:
-          STORE_PASSWORD: ${{ secrets.CARKEEP_UPLOAD_STORE_PASSWORD }}
+          STORE_PASSWORD: testpass123
         run: |
           jarsigner -verify -certs android/app/build/outputs/bundle/release/app-release.aab | grep -q "jar verified"
           jarsigner -verify -verbose -certs android/app/build/outputs/bundle/release/app-release.aab | grep -q "CN=CarKeep"
@@ -71,14 +76,5 @@ jobs:
           mkdir -p dist
           cp android/app/build/outputs/bundle/release/app-release.aab "dist/CarKeep-play-${{ github.run_number }}.aab"
 
-      - name: Publish the AAB as a GitHub pre-release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: play-${{ github.run_number }}
-          name: "CarKeep Play upload #${{ github.run_number }} (versionCode ${{ github.run_number }})"
-          prerelease: true
-          body: |
-            Signed Android App Bundle for Google Play, from commit ${{ github.sha }}.
-            versionCode ${{ github.run_number }}. Upload this .aab in Play Console;
-            it is not installable on a phone directly (use the CarKeep-N.apk builds for that).
-          files: dist/*.aab
+      - name: Show versionCode in the bundle
+        run: unzip -p dist/*.aab base/manifest/AndroidManifest.xml | strings | head -20 || true
