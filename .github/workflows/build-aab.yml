@@ -66,6 +66,9 @@ jobs:
           jarsigner -verify -certs android/app/build/outputs/bundle/release/app-release.aab | grep -q "jar verified"
           jarsigner -verify -verbose -certs android/app/build/outputs/bundle/release/app-release.aab | grep -q "CN=CarKeep"
 
+      - name: List the permissions in the bundle
+        run: unzip -p android/app/build/outputs/bundle/release/app-release.aab base/manifest/AndroidManifest.xml | strings | grep -o 'android\.permission\.[A-Z_]*' | sort -u
+
       - name: Rename AAB with version code
         run: |
           mkdir -p dist

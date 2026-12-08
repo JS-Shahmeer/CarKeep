@@ -7,13 +7,12 @@ import { deleteReceiptFile } from "../../lib/files";
 import { logger } from "../../lib/logger";
 import { ALLOWED_MIME_TYPES, type PickedFile } from "./domain";
 
-/** Opens the OS photo picker. Returns null if the user cancels. */
+/**
+ * Opens the Android system photo picker, which needs no storage permission —
+ * Play policy rejects apps that ask for broad photo access just to pick one
+ * image. Returns null if the user cancels.
+ */
 export async function pickReceiptPhoto(): Promise<PickedFile | null> {
-  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!permission.granted) {
-    return null;
-  }
-
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ["images"],
     quality: 0.8,
